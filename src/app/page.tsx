@@ -1,69 +1,71 @@
-import Image from "next/image";
+import Link from "next/link";
+import { ArrowUpRight, Bot, Building2, Image, Radio, Timer, type LucideIcon } from "lucide-react";
+import { IntakeForm } from "@/components/intake/intake-form";
+import { breakpointText, ratioFormat } from "@/components/canvas/presentation";
+import { PRESET_IDS, PRESETS, type PresetId } from "@/lib/presets";
+import { PROVIDERS } from "@/lib/registry/providers";
+import { simulate } from "@/lib/simulator/simulate";
+
+const presetCards: Record<PresetId, { label: string; detail: string; icon: LucideIcon }> = {
+  "image-marketplace": { label: "Image marketplace", detail: "File storage and bandwidth", icon: Image },
+  "b2b-micro-saas": { label: "B2B micro-SaaS", detail: "Commercial-use restrictions", icon: Building2 },
+  "ai-chat-wrapper": { label: "AI study copilot", detail: "CPU and rate limits", icon: Bot },
+  "hackathon-demo": { label: "Hackathon demo", detail: "Idle pauses and cold starts", icon: Timer },
+};
 
 export default function Home() {
+  const sample = PRESETS["image-marketplace"];
+  const preview = simulate(sample.selection, sample.spec, 500, "egress");
+  const first = preview.firstNodeToBreak;
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="home content-width">
+      <section className="hero">
+        <div className="hero-copy">
+          <h1>Find where your<br className="hero-break" /> stack <em>breaks.</em></h1>
+          <p>Stress-test your architecture against free-tier limits before you write a line of code.</p>
+          <IntakeForm />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <div className="hero-preview" aria-label="Image marketplace simulation preview">
+          <div className="preview-top"><span><span className="signal-dot" /> SIMULATION PREVIEW</span><span>EGRESS</span></div>
+          <div className="preview-body">
+            <div className="preview-request">
+              <div className="preview-symbol" aria-hidden><Radio size={18} /></div>
+              <div><span>Application</span><strong>Image marketplace</strong></div>
+            </div>
+            <div className="preview-connector" aria-hidden />
+            {first && (
+              <div className="preview-result">
+                <div className="preview-card-title">
+                  <div><span>First to break</span><strong>{PROVIDERS[first.providerId].name}</strong></div>
+                  <span className="status status-broken"><i /> Broken</span>
+                </div>
+                <progress value={Math.min(first.ratio, 1)} max={1} aria-label="Shared egress utilization" />
+                <div className="preview-metric"><span>Shared egress</span><span>{ratioFormat.format(first.ratio)}</span></div>
+              </div>
+            )}
+          </div>
+          {first && <div className="preview-footer"><span>BREAKING POINT</span><strong>{breakpointText(first.breakingMau)}</strong></div>}
         </div>
-      </main>
-    </div>
+      </section>
+      <section className="preset-section" id="presets" aria-labelledby="preset-heading">
+        <div className="section-heading">
+          <h2 id="preset-heading">Explore a preset</h2>
+          <Link href="/manual">Skip AI — Build manually <ArrowUpRight size={14} aria-hidden="true" /></Link>
+        </div>
+        <div className="preset-list">
+          {PRESET_IDS.map((id) => {
+            const { label, detail, icon: Icon } = presetCards[id];
+            return (
+              <Link key={id} href={`/b/${id}`} className="preset-card">
+                <span className="preset-icon" aria-hidden><Icon size={17} /></span>
+                <span className="preset-copy"><strong>{label}</strong><span>{detail}</span></span>
+                <ArrowUpRight className="preset-arrow" size={15} aria-hidden="true" />
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+    </main>
   );
 }

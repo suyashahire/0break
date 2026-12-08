@@ -2,8 +2,8 @@
 
 ## 1. Runtime & Zero-Cost Deployment Topology
 - **Frontend & API Routes:** Next.js App Router deployed to **Cloudflare Workers** via `@opennextjs/cloudflare` (Node.js runtime). Commercial-safe at $0 (100k req/day, 10 ms CPU/req; network I/O wait does not count against CPU time).
-- **Persistence:** **MongoDB Atlas M0** (512 MB free forever). Use the lightweight official `mongodb` Node driver with global connection caching to stay well under Worker bundle limits.
-- **Rate Limiting:** **Upstash Redis** REST API (`@upstash/ratelimit` + `@upstash/redis`, HTTP-based, zero persistent TCP sockets). Limit: `3` LLM translations per IP per 24 hours.
+- **Persistence:** **MongoDB Atlas M0** (512 MB free forever). The official `mongodb` Node driver reuses connections on a Node server and connects per request on Cloudflare Workers. The Worker needs Node.js compatibility for the driver and runtime environment variables.
+- **Rate Limiting:** **Upstash Redis** REST API (HTTP-based, zero persistent TCP sockets). An atomic reservation limits hosted LLM generation to three attempts per IP in a rolling 24-hour window.
 - **Optional LLM Translator:** Native `fetch` against OpenAI-compatible / REST endpoints for **Gemini API Free** (primary) -> **Groq Free** (automatic fallback on HTTP `429`/`5xx`). Zero heavy SDK bloat.
 
 ## 2. Target Repository Structure
@@ -57,6 +57,7 @@ export interface BlueprintDocument {
   pitch: string;
   spec: WorkloadSpec;                 // Zod-validated normalized workload
   selectedNodeIds: string[];          // Initial or user-swapped provider IDs
+  selection: StackSelection;        // Provider assigned to each architecture layer
   isPreset: boolean;
   galleryStatus: "unlisted" | "pending" | "approved";
   createdAt: Date;

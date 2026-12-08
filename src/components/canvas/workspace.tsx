@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ProviderInspector } from "@/components/drawer/provider-inspector";
+import { StarterPackExport } from "@/components/export/starter-pack-export";
 import { PROVIDERS } from "@/lib/registry/providers";
 import type { Layer, ProviderId } from "@/lib/registry/types";
 import { simulate, type SimulationMode } from "@/lib/simulator/simulate";
@@ -102,6 +103,7 @@ export function Workspace({ initialSpec, initialMode = "steady", presetSelection
           </button>
           <span className="workspace-footnote" role="status">{shareMessage}</span>
         </div>}
+        <StarterPackExport spec={spec} selection={selection} simulation={model} assumptions={assumptions} />
       </header>
       {!presetSelection && <ManualSettings spec={spec} onApply={applySettings} />}
       <TrafficControls mau={mau} mode={mode} onMauChange={setMau} onModeChange={setMode} />

@@ -19,6 +19,8 @@
 
 # production
 /build
+/.open-next/
+/.wrangler/
 
 # misc
 .DS_Store
@@ -33,6 +35,8 @@ yarn-error.log*
 # env files
 .env*
 !.env.example
+.dev.vars
+.dev.vars.*
 
 # vercel
 .vercel

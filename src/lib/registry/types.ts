@@ -60,6 +60,28 @@ export interface Quota {
   readonly limit: QuotaLimit;
 }
 
+export interface OverageRate {
+  readonly meter: Meter;
+  readonly unitSize: number;
+  readonly usdPerUnitSize: number;
+}
+
+export interface TokenPricing {
+  readonly inputUsdPerMillion: number;
+  readonly outputUsdPerMillion: number;
+}
+
+export interface PaidTierPricing {
+  readonly planName: string;
+  readonly baseMonthlyUsd: number;
+  readonly includedCreditUsd?: number;
+  readonly includedQuotas: readonly Quota[];
+  readonly overageRates: readonly OverageRate[];
+  readonly tokenPricing?: TokenPricing;
+  readonly verifiedDate: "2026-12-09";
+  readonly sourceUrl: string;
+}
+
 export interface Provider {
   readonly id: ProviderId;
   readonly name: string;
@@ -70,6 +92,7 @@ export interface Provider {
   readonly allowsCommercial: boolean;
   readonly overageBehavior: OverageBehavior;
   readonly inactivityTrap: string | null;
+  readonly coldStartMs: number;
   readonly limits: readonly Quota[];
   readonly monthlyUpgradeStartUsd: number | null;
   readonly escapeHatchScore: "high" | "medium" | "low";
@@ -81,4 +104,5 @@ export interface Provider {
     readonly units: number;
     readonly usd: number;
   };
+  readonly paidPricing?: PaidTierPricing;
 }

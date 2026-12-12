@@ -5,9 +5,11 @@ import type { Layer, Meter, Provider, ProviderId, Quota } from "../registry/type
 import {
   DEFAULT_SIMULATION_ASSUMPTIONS, type SimulationAssumptions, type StackSelection, type WorkloadSpec,
 } from "../workload";
+import { estimateProviderPaidCost, type PaidCostEstimate } from "./cost";
 import { calculateUsage, DAYS_PER_MONTH, type SimulationMode, type Usage } from "./usage";
 
 export { SIMULATION_MODES, type SimulationMode } from "./usage";
+export type { PaidCostEstimate, PaidCostLineItem } from "./cost";
 
 export const MAX_BREAKING_MAU = 1_000_000;
 
@@ -25,6 +27,12 @@ export type MonthlyCost =
   | { kind: "free" | "starting_price" | "usage_estimate"; usd: number }
   | { kind: "unknown"; usd: null };
 
+export interface FailoverNodeStatus {
+  providerId: ProviderId;
+  status: Status;
+  ratio: number;
+}
+
 export interface NodeResult {
   providerId: ProviderId;
   layers: readonly Layer[];
@@ -39,6 +47,8 @@ export interface NodeResult {
   inactivityWarning: string | null;
   overageBehavior: Provider["overageBehavior"];
   monthlyCost: MonthlyCost;
+  paidUpgradeEstimate: PaidCostEstimate | null;
+  failoverNode?: FailoverNodeStatus;
 }
 
 export interface SimulationResult {
@@ -48,6 +58,7 @@ export interface SimulationResult {
   firstNodeToBreak: NodeResult | null;
   monthlyCostEstimateUsd: number | null;
   knownMonthlyCostLowerBoundUsd: number;
+  paidUpgradeMonthlyUsd: number | null;
 }
 
 interface SelectedProvider {
@@ -161,11 +172,16 @@ export function simulate(
   }
   const assumptions = { ...DEFAULT_SIMULATION_ASSUMPTIONS, ...overrides };
   for (const value of Object.values(assumptions)) {
-    if (value !== null && (!Number.isFinite(value) || value < 0)) {
+    if (typeof value === "number" && (!Number.isFinite(value) || value < 0)) {
       throw new RangeError("Simulation assumptions must be finite non-negative numbers or null.");
     }
   }
-  if (assumptions.retainedUserShare > 1 || assumptions.vercelOriginTransferShare > 1) {
+  if (
+    assumptions.retainedUserShare > 1
+    || assumptions.vercelOriginTransferShare > 1
+    || assumptions.cacheHitRatio > 1
+    || assumptions.aiInputTokenShare > 1
+  ) {
     throw new RangeError("Fractional traffic shares must be between zero and one.");
   }
   if (assumptions.geminiRequestsPerDay === 0) {
@@ -173,18 +189,49 @@ export function simulate(
   }
 
   const providers = selectedProviders(selection);
+  const cacheProvider = selection.cache !== undefined ? PROVIDERS[selection.cache] : null;
+  const cachePolicyBroken = cacheProvider !== null && getPolicyViolations(cacheProvider, spec).length > 0;
+  const cacheActiveByMau = new Map<number, boolean>();
+  function isCacheActiveAt(activeUsers: number): boolean {
+    if (!cacheProvider || cachePolicyBroken) return false;
+    const cached = cacheActiveByMau.get(activeUsers);
+    if (cached !== undefined) return cached;
+    const cacheUsage = calculateUsage(selection, spec.workload, assumptions, activeUsers, mode)(["cache"]);
+    const active = !cacheProvider.limits.some((quota) => {
+      const limit = effectiveLimit(quota, assumptions);
+      const used = cacheUsage[quota.meter] ?? null;
+      return used !== null && limit !== null && atLeast(used / limit, 1);
+    });
+    cacheActiveByMau.set(activeUsers, active);
+    return active;
+  }
+
   const usageByMau = new Map<number, ReturnType<typeof calculateUsage>>();
   function usageAt(activeUsers: number) {
     let usage = usageByMau.get(activeUsers);
     if (!usage) {
-      usage = calculateUsage(selection, spec.workload, assumptions, activeUsers, mode);
+      usage = calculateUsage(selection, spec.workload, assumptions, activeUsers, mode, undefined, isCacheActiveAt(activeUsers));
       usageByMau.set(activeUsers, usage);
     }
     return usage;
   }
 
   const nodes = providers.map(({ provider, layers }): NodeResult => {
-    const limits = provider.limits.map((quota) => effectiveLimit(quota, assumptions));
+    const fallbackProvider = assumptions.llmFailoverEnabled && provider.layer === "ai_llm"
+      ? PROVIDERS[provider.id === "gemini-free" ? "groq-free" : "gemini-free"]
+      : null;
+    const fallbackLimitByMeter = new Map<Meter, number | null>();
+    if (fallbackProvider) {
+      for (const quota of fallbackProvider.limits) {
+        fallbackLimitByMeter.set(quota.meter, effectiveLimit(quota, assumptions));
+      }
+    }
+
+    const limits = provider.limits.map((quota) => {
+      const base = effectiveLimit(quota, assumptions);
+      const extra = fallbackLimitByMeter.get(quota.meter) ?? null;
+      return base !== null && extra !== null ? base + extra : base;
+    });
     const policyViolations = getPolicyViolations(provider, spec);
     const inactivityWarning = spec.workload.isDemoOrPortfolio ? provider.inactivityTrap : null;
 
@@ -218,7 +265,7 @@ export function simulate(
     let storageBreakMonth: number | null = null;
     if (mode === "storage_creep" && storageMetrics.length > 0) {
       for (let month = 1; month <= 12; month += 1) {
-        const usage = calculateUsage(selection, spec.workload, assumptions, mau, mode, month)(layers);
+        const usage = calculateUsage(selection, spec.workload, assumptions, mau, mode, month, isCacheActiveAt(mau))(layers);
         if (storageMetrics.some(({ quota, limit }) => limit !== null && atLeast((usage[quota.meter] ?? 0) / limit, 1))) {
           storageBreakMonth = month;
           break;
@@ -226,12 +273,30 @@ export function simulate(
       }
     }
 
-    const projectedMonthUsage = calculateUsage(selection, spec.workload, assumptions, mau, "steady")(layers);
+    const projectedMonthUsage = calculateUsage(selection, spec.workload, assumptions, mau, "steady", 1, isCacheActiveAt(mau))(layers);
+    const isBroken = brokenMetrics.length > 0 || policyViolations.length > 0;
+    const paidUpgradeEstimate = isBroken ? estimateProviderPaidCost(provider, projectedMonthUsage, assumptions) : null;
+
+    let failoverNode: FailoverNodeStatus | undefined;
+    if (fallbackProvider) {
+      const rpmQuota = provider.limits.find((quota) => quota.meter === "aiRequestsPerMinute");
+      const primaryRpm = rpmQuota ? effectiveLimit(rpmQuota, assumptions) : null;
+      const primaryUsage = usageAt(mau)(layers);
+      const usedRpm = primaryUsage.aiRequestsPerMinute ?? 0;
+      const fallbackRpm = fallbackLimitByMeter.get("aiRequestsPerMinute") ?? null;
+      const overflowRpm = primaryRpm !== null ? Math.max(0, usedRpm - primaryRpm) : 0;
+      const overflowRatio = overflowRpm > 0 && fallbackRpm ? overflowRpm / fallbackRpm : 0;
+      failoverNode = {
+        providerId: fallbackProvider.id,
+        status: isBroken ? "broken" : overflowRpm > 0 ? metricStatus(overflowRatio) : "ok",
+        ratio: overflowRpm > 0 ? overflowRatio : (limitingMetric?.ratio ?? 0),
+      };
+    }
 
     return {
       providerId: provider.id,
       layers,
-      status: brokenMetrics.length > 0 || policyViolations.length > 0
+      status: isBroken
         ? "broken"
         : inactivityWarning || limitingMetric?.status === "warning" ? "warning" : "ok",
       ratio: limitingMetric?.ratio ?? 0,
@@ -244,6 +309,8 @@ export function simulate(
       inactivityWarning,
       overageBehavior: provider.overageBehavior,
       monthlyCost: estimateCost(provider, brokenMetrics, policyViolations, projectedMonthUsage),
+      paidUpgradeEstimate,
+      ...(failoverNode ? { failoverNode } : {}),
     };
   });
 
@@ -261,6 +328,12 @@ export function simulate(
     monthlyCost.kind === "free" || monthlyCost.kind === "usage_estimate")
     ? knownMonthlyCostLowerBoundUsd
     : null;
+  const brokenNodes = nodes.filter((node) => node.status === "broken");
+  const paidUpgradeMonthlyUsd = brokenNodes.every((node) => node.paidUpgradeEstimate !== null)
+    ? brokenNodes.reduce((sum, node) => sum + (node.paidUpgradeEstimate?.totalMonthlyUsd ?? 0), 0)
+    : null;
 
-  return { mode, mau, nodes, firstNodeToBreak, monthlyCostEstimateUsd, knownMonthlyCostLowerBoundUsd };
+  return {
+    mode, mau, nodes, firstNodeToBreak, monthlyCostEstimateUsd, knownMonthlyCostLowerBoundUsd, paidUpgradeMonthlyUsd,
+  };
 }

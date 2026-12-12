@@ -25,15 +25,24 @@ describe("starter pack compiler", () => {
 
     expect(postgres["schema.sql"]).toContain("CREATE TABLE IF NOT EXISTS records");
     expect(postgres["models/schema.ts"]).toBeUndefined();
+    expect(postgres["docker-compose.yml"]).toContain("postgres:16-alpine");
+    expect(postgres["docker-compose.yml"]).not.toContain("mongo:7");
     expect(postgres["README.md"]).toContain("psql");
     expect(postgres[".env.example"]).toContain("DATABASE_URL=\n");
     expect(postgres[".env.example"]).not.toContain("MONGODB_URI");
 
     expect(mongo["models/schema.ts"]).toContain('from "mongoose"');
     expect(mongo["schema.sql"]).toBeUndefined();
+    expect(mongo["docker-compose.yml"]).toContain("mongo:7");
+    expect(mongo["0break.limits.ts"]).toContain("shouldShedLoad");
+    expect(mongo["0break.limits.ts"]).toContain('"dailyRequests": 70000');
     expect(mongo["README.md"]).toContain("RecordModel");
     expect(mongo[".env.example"]).toContain("MONGODB_URI=\n");
     expect(mongo[".env.example"]).not.toContain("DATABASE_URL");
+    expect(postgres["AGENTS.md"]).toContain("Architecture wiring rules");
+    expect(postgres["AGENTS.md"]).toContain("Growth & upgrade triggers");
+    expect(postgres[".cursor/rules/0break-stack.mdc"]).toContain("Enforced wiring rules");
+    expect(postgres["ARCHITECTURE.md"]).toContain("Dominant bottleneck shape");
     for (const path of ["AGENTS.md", ".cursor/rules/0break-stack.mdc"]) {
       expect(postgres[path]).toContain("Neon Free");
       expect(mongo[path]).toContain("MongoDB Atlas M0");
@@ -65,7 +74,12 @@ describe("starter pack compiler", () => {
     expect(supabase[".env.example"]).not.toContain("DATABASE_URL");
     expect(supabase["schema.sql"]).toBeUndefined();
     expect(supabase["models/schema.ts"]).toBeUndefined();
+    expect(supabase["docker-compose.yml"]).toBeUndefined();
     expect(supabase["README.md"]).toContain("no database layer");
+
+    const cached = filesFor({ database: "neon-free", cache: "upstash-redis" });
+    expect(cached["docker-compose.yml"]).toContain("redis:7-alpine");
+    expect(cached["0break.limits.ts"]).toContain('"cacheCommands": 350000');
   });
 
   it("reports the live scenario and matches the engine's first break in all four modes", () => {
@@ -100,7 +114,7 @@ describe("starter pack compiler", () => {
     expect(new Uint8Array(bytes)).toEqual(new Uint8Array(again));
     const archive = await JSZip.loadAsync(bytes, { checkCRC32: true });
     expect(Object.keys(archive.files).sort()).toEqual([
-      ".cursor/rules/0break-stack.mdc", ".env.example", "AGENTS.md", "ARCHITECTURE.md", "CLAUDE.md", "README.md", "models/schema.ts",
+      ".cursor/rules/0break-stack.mdc", ".env.example", "0break.limits.ts", "AGENTS.md", "ARCHITECTURE.md", "CLAUDE.md", "README.md", "docker-compose.yml", "models/schema.ts",
     ].sort());
     for (const { path, content } of starter.files) {
       await expect(archive.file(path)?.async("string")).resolves.toBe(content);

@@ -1,0 +1,31 @@
+name: Free-Tier Rug-Pull Radar
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  watch-provider-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check provider pricing & limit sources
+        run: node scripts/check-provider-docs.mjs
+      - name: Open review PR if snapshots changed
+        uses: peter-evans/create-pull-request@v7
+        with:
+          title: "radar: review updated provider pricing pages"
+          branch: radar/provider-snapshot-update
+          draft: true
+          commit-message: "chore(radar): update provider documentation snapshots"
+          body: |
+            Automated weekly check detected content changes on one or more provider pricing/limits pages.
+            Please verify exact free-tier quotas and overage rates manually before updating `src/lib/registry/providers.ts` and `src/lib/registry/radar.ts`.

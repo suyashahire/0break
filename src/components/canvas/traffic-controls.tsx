@@ -11,7 +11,7 @@ interface TrafficControlsProps {
 
 export function TrafficControls({ mode, mau, onModeChange, onMauChange }: TrafficControlsProps) {
   return (
-    <section className="traffic-controls" aria-label="Simulation controls">
+    <section className="canvas-dock" aria-label="Simulation controls">
       <fieldset className="mode-selector">
         <legend>Simulation mode</legend>
         <div>

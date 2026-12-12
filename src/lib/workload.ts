@@ -52,12 +52,17 @@ export interface SimulationAssumptions {
   mediaUploadsPerUser: number;
   cacheKbPerUser: number;
   cacheCommandsPerRequest: number;
+  cacheHitRatio: number;
   jobTriggersPerSession: number;
   jobStepDurationMs: number;
   aiTokensPerCall: number;
+  aiInputTokenShare: number;
   geminiRequestsPerMinute: number;
   geminiRequestsPerDay: number | null;
   viralComputeMsPerRequest: number | null;
+  asyncQueueOffload: boolean;
+  offloadedComputeMs: number;
+  llmFailoverEnabled: boolean;
 }
 
 // A 30-day model with one upload per media user and one Redis command per API request.
@@ -75,10 +80,15 @@ export const DEFAULT_SIMULATION_ASSUMPTIONS: Readonly<SimulationAssumptions> = O
   mediaUploadsPerUser: 1,
   cacheKbPerUser: 1,
   cacheCommandsPerRequest: 1,
+  cacheHitRatio: 0.75,
   jobTriggersPerSession: 1,
   jobStepDurationMs: 1_000,
   aiTokensPerCall: 1_000,
+  aiInputTokenShare: 0.7,
   geminiRequestsPerMinute: 5,
   geminiRequestsPerDay: null,
   viralComputeMsPerRequest: null,
+  asyncQueueOffload: false,
+  offloadedComputeMs: 2,
+  llmFailoverEnabled: false,
 });

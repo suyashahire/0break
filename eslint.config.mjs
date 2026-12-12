@@ -13,6 +13,7 @@ const eslintConfig = defineConfig([
     "build/**",
     ".open-next/**",
     ".wrangler/**",
+    "cli/0break.mjs",
     "next-env.d.ts",
   ]),
 ]);

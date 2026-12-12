@@ -8,8 +8,13 @@
     "start": "next start",
     "lint": "eslint",
     "build:worker": "node scripts/check-worker-env.mjs && opennextjs-cloudflare build",
+    "build:cli": "node scripts/build-cli.mjs",
+    "cli": "node cli/0break.mjs",
     "preview": "npm run build:worker && opennextjs-cloudflare preview",
     "deploy": "npm run build:worker && opennextjs-cloudflare deploy"
+  },
+  "bin": {
+    "0break": "./cli/0break.mjs"
   },
   "dependencies": {
     "@xyflow/react": "^13.0.3",

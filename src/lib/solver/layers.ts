@@ -2,7 +2,10 @@ import { getPolicyViolations, PROVIDER_LIST, supportsLayer } from "../registry/p
 import type { Layer, Provider } from "../registry/types";
 import type { WorkloadSpec } from "../workload";
 
-export function resolveLayers(spec: WorkloadSpec): readonly Layer[] {
+export function resolveLayers(
+  spec: WorkloadSpec,
+  options: { readonly includeCache?: boolean } = {},
+): readonly Layer[] {
   const layers: Layer[] = ["frontend_compute", "database"];
 
   if (spec.stackPreference === "python_fastapi" || spec.stackPreference === "mern") {
@@ -10,6 +13,7 @@ export function resolveLayers(spec: WorkloadSpec): readonly Layer[] {
   }
   if (spec.capabilities.auth) layers.push("auth");
   if (spec.capabilities.fileUploads) layers.push("file_storage");
+  if (options.includeCache) layers.push("cache");
   if (spec.capabilities.backgroundJobs) layers.push("background_jobs");
   if (spec.capabilities.aiLlm) layers.push("ai_llm");
   return layers;

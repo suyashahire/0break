@@ -7,6 +7,7 @@ import {
   ACCESS_OPTIONS, BUDGET_OPTIONS, CAPABILITIES, MAX_MAU, MIN_MAU, PAYLOAD_OPTIONS, STACK_OPTIONS, USE_OPTIONS,
 } from "@/lib/workspace/intake";
 import { FieldSelect } from "./field-select";
+import { RepoMri } from "./repo-mri";
 import { TranslationFallback } from "./translation-fallback";
 
 function intakeParams(form: HTMLFormElement) {
@@ -20,6 +21,7 @@ function intakeParams(form: HTMLFormElement) {
 export function IntakeForm() {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
+  const [entryMode, setEntryMode] = useState<"pitch" | "mri">("pitch");
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [fallback, setFallback] = useState(false);
@@ -69,44 +71,69 @@ export function IntakeForm() {
 
   return (
     <>
-      <form ref={form} className="intake-form" onSubmit={submit}>
-        <label className="field">
-          <span>What are you building?</span>
-          <textarea name="pitch" maxLength={400} rows={2} placeholder="A marketplace for local makers…" />
-        </label>
-        <div className="intake-actions">
-          <details className="intake-options">
-            <summary>Project constraints</summary>
-            <div className="intake-options-panel">
-              <div className="fields-grid">
-                <FieldSelect label="Budget" name="budget" options={BUDGET_OPTIONS} />
-                <FieldSelect label="Use" name="use" options={USE_OPTIONS} />
-                <FieldSelect label="Stack" name="stack" options={STACK_OPTIONS} />
-                <FieldSelect label="Access pattern" name="access" options={ACCESS_OPTIONS} />
-                <FieldSelect label="Payload" name="payload" options={PAYLOAD_OPTIONS} />
-                <label className="field">
-                  <span>Starting users / month</span>
-                  <input name="mau" type="number" min={MIN_MAU} max={MAX_MAU} defaultValue={1000} />
-                </label>
-              </div>
-              <fieldset className="capabilities">
-                <legend>Capabilities</legend>
-                {CAPABILITIES.map(([key, label]) => (
-                  <label className="check-field" key={key}><input type="checkbox" name={key} />{label}</label>
-                ))}
-              </fieldset>
-              <label className="check-field"><input type="checkbox" name="noCard" />No credit card available</label>
-            </div>
-          </details>
-          <div className="intake-buttons">
-            <button type="button" className="button button-outline" disabled={pending} onClick={openManual}>Build manually</button>
-            <button type="submit" className="button button-primary" disabled={pending}>
-              {pending ? "Generating…" : "Generate blueprint"} <span aria-hidden>↗</span>
-            </button>
-          </div>
+      <div className="intake-form">
+        <div className="intake-tabs" role="tablist" aria-label="Entry mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={entryMode === "pitch"}
+            onClick={() => setEntryMode("pitch")}
+          >
+            Describe architecture
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={entryMode === "mri"}
+            onClick={() => setEntryMode("mri")}
+          >
+            Repo MRI (Zero AI)
+          </button>
         </div>
-        {feedback && !fallback && <p className="intake-feedback" role="status">{feedback}</p>}
-      </form>
+
+        {entryMode === "mri" ? (
+          <RepoMri />
+        ) : (
+          <form ref={form} onSubmit={submit}>
+            <label className="field">
+              <span>What are you building?</span>
+              <textarea name="pitch" maxLength={400} rows={2} placeholder="A marketplace for local makers…" />
+            </label>
+            <div className="intake-actions">
+              <details className="intake-options">
+                <summary>Project constraints</summary>
+                <div className="intake-options-panel">
+                  <div className="fields-grid">
+                    <FieldSelect label="Budget" name="budget" options={BUDGET_OPTIONS} />
+                    <FieldSelect label="Use" name="use" options={USE_OPTIONS} />
+                    <FieldSelect label="Stack" name="stack" options={STACK_OPTIONS} />
+                    <FieldSelect label="Access pattern" name="access" options={ACCESS_OPTIONS} />
+                    <FieldSelect label="Payload" name="payload" options={PAYLOAD_OPTIONS} />
+                    <label className="field">
+                      <span>Starting users / month</span>
+                      <input name="mau" type="number" min={MIN_MAU} max={MAX_MAU} defaultValue={1000} />
+                    </label>
+                  </div>
+                  <fieldset className="capabilities">
+                    <legend>Capabilities</legend>
+                    {CAPABILITIES.map(([key, label]) => (
+                      <label className="check-field" key={key}><input type="checkbox" name={key} />{label}</label>
+                    ))}
+                  </fieldset>
+                  <label className="check-field"><input type="checkbox" name="noCard" />No credit card available</label>
+                </div>
+              </details>
+              <div className="intake-buttons">
+                <button type="button" className="button button-outline" disabled={pending} onClick={openManual}>Build manually</button>
+                <button type="submit" className="button button-primary" disabled={pending}>
+                  {pending ? "Generating…" : "Generate blueprint"} <span aria-hidden>↗</span>
+                </button>
+              </div>
+            </div>
+            {feedback && !fallback && <p className="intake-feedback" role="status">{feedback}</p>}
+          </form>
+        )}
+      </div>
       {fallback && <TranslationFallback message={feedback} pending={pending} onManual={openManual}
         onClose={() => { setFallback(false); }} onUseKey={(provider, key) => { void generate(provider, key); }} />}
     </>

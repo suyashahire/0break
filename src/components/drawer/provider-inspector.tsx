@@ -6,7 +6,7 @@ import { simulate, type NodeResult, type SimulationResult } from "@/lib/simulato
 import { eligibleProvidersForLayer } from "@/lib/solver/layers";
 import type { SimulationAssumptions, StackSelection, WorkloadSpec } from "@/lib/workload";
 import {
-  breakpointText, failureReason, LAYER_LABELS, meterLabel, numberFormat, OVERAGE_LABELS, ratioFormat,
+  breakpointText, costFormat, failureReason, LAYER_LABELS, meterLabel, numberFormat, OVERAGE_LABELS, ratioFormat,
 } from "@/components/canvas/presentation";
 
 interface InspectorProps {
@@ -51,6 +51,12 @@ export function ProviderInspector({ node, spec, selection, model, assumptions, o
         ))}
       </dl>
       <a className="text-link" href={provider.sourceUrl} target="_blank" rel="noreferrer">Provider limits <ArrowUpRight size={14} aria-hidden="true" /></a>
+      {node.paidUpgradeEstimate && (
+        <div className="estimate-row">
+          <span>{node.paidUpgradeEstimate.planName}</span>
+          <strong>{costFormat.format(node.paidUpgradeEstimate.totalMonthlyUsd)}/mo</strong>
+        </div>
+      )}
       <div className="swap-section">
         <h3>Swap provider</h3>
         {node.layers.length > 1 && (

@@ -1,4 +1,6 @@
+import { formatMeterName, METER_LABELS } from "../../lib/registry/labels";
 import type { Layer, Meter, OverageBehavior } from "@/lib/registry/types";
+import type { ChaosNodeState } from "@/lib/simulator/chaos";
 import type { NodeResult, SimulationMode, Status } from "@/lib/simulator/simulate";
 
 export const MODE_LABELS: Record<SimulationMode, string> = {
@@ -12,21 +14,23 @@ export const LAYER_LABELS: Record<Layer, string> = {
 
 export const STATUS_LABELS: Record<Status, string> = { ok: "Healthy", warning: "Warning", broken: "Broken" };
 
-export const OVERAGE_LABELS: Record<OverageBehavior, string> = {
-  hard_stop: "Hard stop", pauses: "Pauses", surprise_bill: "Surprise bill",
+export const CHAOS_STATE_LABELS: Record<ChaosNodeState, string> = {
+  ok: "Healthy",
+  cold_start: "Cold start",
+  warning: "Warning",
+  choked: "Choked",
+  starved: "Starved",
+  overage_billing: "Billing overage",
 };
 
-const METER_LABELS: Record<Meter, string> = {
-  computeTransfer: "Outbound transfer", originTransfer: "Origin transfer", monthlyRequests: "Monthly requests",
-  cpuHours: "Active CPU hours", builds: "Monthly builds", dailyRequests: "Daily requests",
-  requestCpu: "CPU per request", workerMemory: "Worker memory", instanceHours: "Instance hours",
-  databaseStorage: "Database storage", connections: "Concurrent connections", dbOpsPerSecond: "Operations per second",
-  dbRollingEgress: "Seven-day database egress", supabaseEgress: "Shared egress", neonComputeHours: "Compute unit hours",
-  mediaStorage: "Media storage", mediaReads: "Media reads", mediaWrites: "Media writes", mediaEgress: "Media egress",
-  authMau: "Active users", retainedUsers: "Retained users", organizations: "Organizations",
-  cacheStorage: "Cache storage", cacheCommands: "Cache commands", jobExecutions: "Job executions",
-  jobEvents: "Job events", concurrentSteps: "Concurrent steps", dailyMessages: "Daily messages",
-  aiRequestsPerMinute: "AI requests / minute", aiRequestsPerDay: "AI requests / day", aiTokensPerDay: "AI tokens / day",
+export function chaosStateTone(state: ChaosNodeState): Status {
+  if (state === "choked" || state === "starved") return "broken";
+  if (state === "cold_start" || state === "warning" || state === "overage_billing") return "warning";
+  return "ok";
+}
+
+export const OVERAGE_LABELS: Record<OverageBehavior, string> = {
+  hard_stop: "Hard stop", pauses: "Pauses", surprise_bill: "Surprise bill",
 };
 
 export const numberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
@@ -38,8 +42,10 @@ export function breakpointText(mau: number | null): string {
 }
 
 export function meterLabel(meter: Meter | null): string {
-  return meter ? METER_LABELS[meter] : "Quota utilization";
+  return formatMeterName(meter);
 }
+
+export { METER_LABELS };
 
 export function failureReason(node: NodeResult): string {
   if (node.policyViolations.includes("commercial_use")) return "Commercial use is restricted on this tier.";

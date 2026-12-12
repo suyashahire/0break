@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -8,6 +9,26 @@ import { SAVED_BLUEPRINT_SLUG } from "@/lib/workspace/generate";
 
 export function generateStaticParams() {
   return PRESET_IDS.map((slug) => ({ slug }));
+}
+
+export async function generateMetadata({ params }: Pick<PageProps<"/b/[slug]">, "params">): Promise<Metadata> {
+  const { slug } = await params;
+  const presetId = PRESET_IDS.find((item) => item === slug);
+  const title = presetId ? PRESETS[presetId].spec.projectName : "Architecture blueprint";
+  const ogImage = presetId ? `/og/${presetId}.png` : "/og/default.png";
+  return {
+    title,
+    openGraph: {
+      title,
+      description: "Deterministic free-tier breaking point simulation on 0break.",
+      images: [{ url: ogImage, width: 1200, height: 630, alt: `${title} — 0break autopsy` }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      images: [ogImage],
+    },
+  };
 }
 
 async function BlueprintWorkspace({ params }: Pick<PageProps<"/b/[slug]">, "params">) {
@@ -29,7 +50,17 @@ async function BlueprintWorkspace({ params }: Pick<PageProps<"/b/[slug]">, "para
     </main>;
   }
   if (!blueprint) notFound();
-  return <Workspace key={slug} initialSpec={blueprint.spec} savedBlueprint={{ slug, selection: blueprint.selection }} />;
+  return (
+    <Workspace
+      key={slug}
+      initialSpec={blueprint.spec}
+      savedBlueprint={{
+        slug,
+        selection: blueprint.selection,
+        createdAt: blueprint.createdAt instanceof Date ? blueprint.createdAt.toISOString() : undefined,
+      }}
+    />
+  );
 }
 
 export default function BlueprintPage(props: PageProps<"/b/[slug]">) {

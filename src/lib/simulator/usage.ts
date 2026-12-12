@@ -18,6 +18,7 @@ export function calculateUsage(
   mau: number,
   mode: SimulationMode,
   storageMonths = mode === "storage_creep" ? 12 : 1,
+  cacheShieldActive = true,
 ): (layers: readonly Layer[]) => Usage {
   const viral = mode === "viral_spike";
   const indexOverhead = mode === "storage_creep" ? 1.35 : 1;
@@ -26,11 +27,13 @@ export function calculateUsage(
   const sessions = mau * workload.sessionsPerUserPerMonth;
   const apiRequests = sessions * workload.apiRequestsPerSession;
   const authWork = selection.auth === "better-auth";
-  const dbReads = sessions * (workload.readsPerSession + Number(authWork));
+  const cacheHitRatio = selection.cache !== undefined && cacheShieldActive ? assumptions.cacheHitRatio : 0;
+  const rawDbReads = sessions * (workload.readsPerSession + Number(authWork));
+  const dbReads = rawDbReads * (1 - cacheHitRatio);
   const dbWrites = sessions * workload.writesPerSession + (authWork ? mau : 0);
   const dbEgress = dbReads * workload.avgDbRowKb * KB;
   const operationsPerViralVisit =
-    workload.readsPerSession + workload.writesPerSession + (authWork ? 2 : 0);
+    (workload.readsPerSession + Number(authWork)) * (1 - cacheHitRatio) + workload.writesPerSession + Number(authWork);
 
   // The workload reports total monthly upload MB per user, regardless of upload count.
   const uploadCount = workload.avgMediaUploadMbPerUser > 0 ? assumptions.mediaUploadsPerUser : 0;
@@ -38,6 +41,8 @@ export function calculateUsage(
   const deliveriesPerUpload = mode === "egress" ? workload.avgMediaViewsPerUpload : 1;
   const mediaEgress = mediaBytes * deliveriesPerUpload;
 
+  const offloadActive = assumptions.asyncQueueOffload && selection.background_jobs !== undefined;
+  const effectiveJobSteps = offloadActive ? Math.max(2, workload.bgJobStepsPerTrigger) : workload.bgJobStepsPerTrigger;
   const monthlyJobs = sessions * assumptions.jobTriggersPerSession;
   const monthlyAiCalls = mau * workload.aiCallsPerUserPerMonth;
   // Spread each user's monthly calls across their sessions, then fit one visit into the spike.
@@ -62,9 +67,12 @@ export function calculateUsage(
     const requestsPerVisit = frontendOnly ? 1 : workload.apiRequestsPerSession;
     const computeRequests = sessions * requestsPerVisit;
     const responseBytes = computeRequests * assumptions.computeResponseKb * KB;
-    const cpuPerRequest = viral
+    const rawCpuPerRequest = viral
       ? (assumptions.viralComputeMsPerRequest ?? workload.avgComputeMsPerRequest)
       : workload.avgComputeMsPerRequest;
+    const cpuPerRequest = offloadActive
+      ? Math.min(rawCpuPerRequest, assumptions.offloadedComputeMs)
+      : rawCpuPerRequest;
 
     return {
       computeTransfer: responseBytes,
@@ -94,10 +102,10 @@ export function calculateUsage(
       organizations: assumptions.clerkOrganizations,
       cacheStorage: mau * assumptions.cacheKbPerUser * KB,
       cacheCommands: apiRequests * assumptions.cacheCommandsPerRequest,
-      jobExecutions: monthlyJobs * workload.bgJobStepsPerTrigger,
+      jobExecutions: monthlyJobs * effectiveJobSteps,
       jobEvents: monthlyJobs,
       concurrentSteps: viral
-        ? viralVisitors * assumptions.jobTriggersPerSession * workload.bgJobStepsPerTrigger
+        ? viralVisitors * assumptions.jobTriggersPerSession * effectiveJobSteps
           * assumptions.jobStepDurationMs / (SECONDS_PER_SPIKE * 1_000)
         : null,
       dailyMessages: Math.max(monthlyJobs / DAYS_PER_MONTH, viralVisitors * assumptions.jobTriggersPerSession),

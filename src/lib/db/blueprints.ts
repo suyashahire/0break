@@ -85,8 +85,24 @@ export async function saveBlueprint(pitch: string, spec: WorkloadSpec, selection
 export async function findSavedBlueprint(slug: string) {
   if (!SAVED_BLUEPRINT_SLUG.test(slug) || !blueprintStorageConfigured()) return null;
   return withBlueprints((collection) => collection.findOne({ slug, ...unexpired(new Date()) }, {
-    projection: { _id: 0, spec: 1, selection: 1 },
+    projection: { _id: 0, spec: 1, selection: 1, createdAt: 1 },
   }));
+}
+
+export async function listCuratedBlueprints(limit = 24) {
+  if (!blueprintStorageConfigured()) return [];
+  const safeLimit = Math.max(1, Math.min(50, limit));
+  return withBlueprints((collection) => collection
+    .find({ galleryStatus: "approved", ...unexpired(new Date()) }, {
+      projection: { _id: 0, slug: 1, title: 1, spec: 1, selection: 1, createdAt: 1 },
+    })
+    .sort({ createdAt: -1 })
+    .limit(safeLimit)
+    .toArray());
+}
+
+export async function saveManualBlueprint(spec: WorkloadSpec, selection: StackSelection) {
+  return saveBlueprint(spec.projectName, spec, selection);
 }
 
 export async function submitBlueprint(slug: string) {

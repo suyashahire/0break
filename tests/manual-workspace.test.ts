@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { solve } from "../src/lib/solver/solve";
-import { buildManualSpec } from "../src/lib/workspace/intake";
+import { buildManualSpec, parseSelectionParam } from "../src/lib/workspace/intake";
 
 describe("manual workspace intake", () => {
   it("passes the local intake constraints and workload profile to the solver", () => {
@@ -30,5 +30,8 @@ describe("manual workspace intake", () => {
     });
     expect(buildManualSpec(new URLSearchParams("mau=1")).workload.initialMau).toBe(100);
     expect(buildManualSpec(new URLSearchParams("mau=100001")).workload.initialMau).toBe(100_000);
+    expect(parseSelectionParam(new URLSearchParams("providers=database:vercel-hobby,auth:clerk-hobby"))).toEqual({
+      auth: "clerk-hobby",
+    });
   });
 });

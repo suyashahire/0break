@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { buildManualSpec } from "@/lib/workspace/intake";
+import { buildManualSpec, parseSelectionParam } from "@/lib/workspace/intake";
 import { Workspace } from "./workspace";
 
 function subscribe(onChange: () => void) {
@@ -19,5 +19,6 @@ function getFragment() {
 
 export function ManualWorkspace() {
   const fragment = useSyncExternalStore(subscribe, getFragment, () => "");
-  return <Workspace key={fragment} initialSpec={buildManualSpec(new URLSearchParams(fragment))} />;
+  const params = new URLSearchParams(fragment);
+  return <Workspace key={fragment} initialSpec={buildManualSpec(params)} initialSelection={parseSelectionParam(params)} />;
 }

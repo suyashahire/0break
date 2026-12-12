@@ -3,8 +3,11 @@ import {
 } from "../../components/canvas/presentation";
 import { PROVIDERS } from "../registry/providers";
 import { SIMULATION_MODES, simulate, type SimulationResult } from "../simulator/simulate";
+import { buildGrowthLadder, compareAgainstPopularDefault, diagnoseBottleneckShape } from "../solver/diagnosis";
 import { recommendSwaps } from "../solver/swaps";
+import { deriveWiringRules } from "../solver/wiring";
 import { DEFAULT_SIMULATION_ASSUMPTIONS, type SimulationAssumptions, type StackSelection, type WorkloadSpec } from "../workload";
+import { buildCircuitBreakerFile, buildDockerCompose } from "./circuit-breaker";
 import { providerEnv } from "./provider-setup";
 import { databaseSchema } from "./schema";
 
@@ -62,11 +65,25 @@ export function buildStarterPack({ spec, selection, simulation, assumptions }: S
   const critique = [hardestBottleneckTitle, hardestBottleneckExplanation, hiddenTrapWarning].map(markdownText).filter(Boolean);
   const env = providerEnv(selection);
   const schema = databaseSchema(selection.database);
+  const circuitBreaker = buildCircuitBreakerFile(simulation);
+  const dockerCompose = buildDockerCompose(selection);
+  const shape = diagnoseBottleneckShape(spec);
+  const popularComparison = compareAgainstPopularDefault(selection, spec, mode, assumptions);
+  const wiringRules = deriveWiringRules(selection, spec, assumptions);
+  const growthLadder = buildGrowthLadder(selection, spec, mode, assumptions);
+  const wiringLines = wiringRules.map((item) => `- **${item.pairLabel}:** ${item.rule}`);
+  const ladderLines = growthLadder.map((stage) =>
+    `- **Stage ${stage.stage} — ${stage.title}:** ${stage.headline}. ${stage.detail}`,
+  );
   const architecture = [
     `# ${title} architecture`,
     `**Active scenario** · ${MODE_LABELS[mode]} at ${numberFormat.format(mau)} MAU · Modeled monthly cost ${cost}`,
+    `**Dominant bottleneck shape** · ${shape.label} — ${shape.summary}`,
+    `**Popular default check** · ${popularComparison.summary}`,
     `**Project constraints** · ${spec.stackPreference} stack preference · ${spec.budgetMode} budget · ${spec.useMode} use · Card ${spec.noCreditCard ? "unavailable" : "allowed"}`,
     "## Selected stack", stack.join("\n") || "No providers selected.",
+    "## Deterministic wiring rules", wiringLines.join("\n"),
+    "## 3-stage growth ladder", ladderLines.join("\n"),
     "## Break points by mode", ["| Mode | First to break | Breaking MAU |", "| --- | --- | --- |", ...modes].join("\n"),
     "## Active-mode provider results", ["| Provider | Status | Breaking MAU | Limiting factor | Storage break month |", "| --- | --- | --- | --- | --- |", ...activeNodes].join("\n"),
     "## Provider constraints", warnings.join("\n") || "No providers selected.",
@@ -86,25 +103,68 @@ export function buildStarterPack({ spec, selection, simulation, assumptions }: S
     "Retest the modeled break points after changing traffic, payloads, providers, or deployment settings.",
     "Ask before upgrading a provider plan or introducing a metered service.",
   ];
-  const readmePaths = ["ARCHITECTURE.md", "AGENTS.md", "CLAUDE.md", ".cursor/rules/0break-stack.mdc", ".env.example"];
+  const readmePaths = [
+    "ARCHITECTURE.md", "AGENTS.md", "CLAUDE.md", ".cursor/rules/0break-stack.mdc", ".env.example", "0break.limits.ts",
+  ];
   if (schema) readmePaths.push(schema.path);
+  if (dockerCompose) readmePaths.push("docker-compose.yml");
   const setup = [
     "1. Review `ARCHITECTURE.md` for the selected stack and its first breaking point.",
     env.length ? "2. Copy `.env.example` to your local environment file and fill the values from the selected providers."
       : "2. Review `.env.example` when adding credentials for new services.",
     `3. ${schema?.setup ?? "The current stack has no database layer. Add one if the application needs persistent records."}`,
+    "4. Import `shouldShedLoad` from `0break.limits.ts` to shed non-critical traffic at 70% of your free-tier ceilings.",
   ];
-  if (selection.file_storage === "cloudflare-r2") setup.push("4. Create an R2 bucket and use the supplied R2 variables to configure its S3-compatible client.");
-  if (selection.file_storage === "upstash-blob") setup.push("4. Create an Upstash Blob bucket and configure its client with `UPSTASH_BLOB_TOKEN`.");
+  if (selection.file_storage === "cloudflare-r2") setup.push("5. Create an R2 bucket and use the supplied R2 variables to configure its S3-compatible client.");
+  if (selection.file_storage === "upstash-blob") setup.push("5. Create an Upstash Blob bucket and configure its client with `UPSTASH_BLOB_TOKEN`.");
 
   const files: StarterPackFile[] = [
     { path: "ARCHITECTURE.md", content: architecture.join("\n\n") + "\n" },
-    { path: "AGENTS.md", content: ["# Agent instructions", "## Selected stack", ...stack, "## Guardrails", ...rules.map((rule) => `- ${rule}`), "## Provider constraints", ...warnings, ""].join("\n") },
-    { path: "CLAUDE.md", content: "# Claude Code instructions\n\n@AGENTS.md\n\nRead `ARCHITECTURE.md` for the live provider selection and modeled break points.\n" },
-    { path: ".cursor/rules/0break-stack.mdc", content: ["---", "description: Keep changes aligned with the exported 0break architecture", "alwaysApply: true", "---", "", "# 0break stack", "", ...stack, "", ...rules.map((rule) => `- ${rule}`), ""].join("\n") },
+    {
+      path: "AGENTS.md",
+      content: [
+        "# Agent instructions",
+        "## Bottleneck profile",
+        `- **${shape.label}:** ${shape.summary}`,
+        "## Selected stack",
+        ...stack,
+        "## Architecture wiring rules",
+        ...wiringLines,
+        "## Growth & upgrade triggers",
+        ...ladderLines,
+        "## Guardrails",
+        ...rules.map((rule) => `- ${rule}`),
+        "## Provider constraints",
+        ...warnings,
+        "",
+      ].join("\n"),
+    },
+    { path: "CLAUDE.md", content: "# Claude Code instructions\n\n@AGENTS.md\n\nRead `ARCHITECTURE.md` for the live provider selection, wiring rules, and modeled break points.\n" },
+    {
+      path: ".cursor/rules/0break-stack.mdc",
+      content: [
+        "---",
+        "description: Keep changes aligned with the exported 0break architecture and wiring rules",
+        "alwaysApply: true",
+        "---",
+        "",
+        "# 0break stack",
+        "",
+        ...stack,
+        "",
+        "## Enforced wiring rules",
+        ...wiringLines,
+        "",
+        "## Guardrails",
+        ...rules.map((rule) => `- ${rule}`),
+        "",
+      ].join("\n"),
+    },
     { path: ".env.example", content: ["# Environment settings for the selected providers", ...env.map((name) => `${name}=`), ""].join("\n") },
+    { path: "0break.limits.ts", content: circuitBreaker },
     { path: "README.md", content: [`# ${title} starter pack`, "", "## Setup", ...setup, "", "## Selected stack", ...stack, "", "## Free-tier warnings", ...warnings, "", "## Files", ...readmePaths.map((path) => `- \`${path}\``), ""].join("\n") },
   ];
   if (schema) files.push({ path: schema.path, content: schema.content });
+  if (dockerCompose) files.push({ path: "docker-compose.yml", content: dockerCompose });
   return { filename: `${slug}-0break-starter.zip`, files };
 }

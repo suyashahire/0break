@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { ArrowUpRight, Bot, Building2, Image, Radio, Timer, type LucideIcon } from "lucide-react";
 import { IntakeForm } from "@/components/intake/intake-form";
-import { breakpointText, ratioFormat } from "@/components/canvas/presentation";
+import { breakpointText, failureReason } from "@/components/canvas/presentation";
 import { PRESET_IDS, PRESETS, type PresetId } from "@/lib/presets";
 import { PROVIDERS } from "@/lib/registry/providers";
-import { simulate } from "@/lib/simulator/simulate";
+import { compareAgainstPopularDefault, diagnoseBottleneckShape } from "@/lib/solver/diagnosis";
 
 const presetCards: Record<PresetId, { label: string; detail: string; icon: LucideIcon }> = {
   "image-marketplace": { label: "Image marketplace", detail: "File storage and bandwidth", icon: Image },
@@ -15,8 +15,14 @@ const presetCards: Record<PresetId, { label: string; detail: string; icon: Lucid
 
 export default function Home() {
   const sample = PRESETS["image-marketplace"];
-  const preview = simulate(sample.selection, sample.spec, 500, "egress");
-  const first = preview.firstNodeToBreak;
+  const shape = diagnoseBottleneckShape(sample.spec);
+  const contrast = compareAgainstPopularDefault(
+    { ...sample.selection, file_storage: "cloudflare-r2" },
+    sample.spec,
+    "egress",
+  );
+  const winnerFirst = contrast.currentSimulation.firstNodeToBreak;
+  const popularFirst = contrast.popularSimulation.firstNodeToBreak;
 
   return (
     <main className="home content-width">
@@ -27,31 +33,58 @@ export default function Home() {
           <IntakeForm />
         </div>
         <div className="hero-preview" aria-label="Image marketplace simulation preview">
-          <div className="preview-top"><span><span className="signal-dot" /> SIMULATION PREVIEW</span><span>EGRESS</span></div>
+          <div className="preview-top">
+            <span><span className="signal-dot signal-dot-live" /> SIMULATION PREVIEW</span>
+            <span>{shape.label.toUpperCase()}</span>
+          </div>
           <div className="preview-body">
             <div className="preview-request">
               <div className="preview-symbol" aria-hidden><Radio size={18} /></div>
-              <div><span>Application</span><strong>Image marketplace</strong></div>
+              <div><span>Application · Commercial</span><strong>Image marketplace</strong></div>
             </div>
             <div className="preview-connector" aria-hidden />
-            {first && (
-              <div className="preview-result">
+            <div className="preview-versus">
+              <div className="preview-result preview-result-ok">
                 <div className="preview-card-title">
-                  <div><span>First to break</span><strong>{PROVIDERS[first.providerId].name}</strong></div>
-                  <span className="status status-broken"><i /> Broken</span>
+                  <div>
+                    <span>Recommended ($0 stack)</span>
+                    <strong>Workers + Supabase + R2</strong>
+                  </div>
+                  <span className="status status-ok"><i /> Healthy</span>
                 </div>
-                <progress value={Math.min(first.ratio, 1)} max={1} aria-label="Shared egress utilization" />
-                <div className="preview-metric"><span>Shared egress</span><span>{ratioFormat.format(first.ratio)}</span></div>
+                <progress value={0.05} max={1} aria-label="Recommended stack utilization" />
+                <div className="preview-metric">
+                  <span>Breaks at</span>
+                  <strong>{breakpointText(winnerFirst?.breakingMau ?? null)}</strong>
+                </div>
               </div>
-            )}
+              {popularFirst && (
+                <div className="preview-result">
+                  <div className="preview-card-title">
+                    <div>
+                      <span>Popular default avoided</span>
+                      <strong>{PROVIDERS[popularFirst.providerId].name}</strong>
+                    </div>
+                    <span className="status status-broken"><i /> Broken</span>
+                  </div>
+                  <progress value={1} max={1} aria-label="Popular default utilization" />
+                  <div className="preview-metric">
+                    <span>{failureReason(popularFirst)}</span>
+                    <strong>{breakpointText(popularFirst.breakingMau)}</strong>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
-          {first && <div className="preview-footer"><span>BREAKING POINT</span><strong>{breakpointText(first.breakingMau)}</strong></div>}
+          <div className="preview-footer">
+            <span>ZERO AI IN MATH</span>
+            <strong>{breakpointText(contrast.currentBreakingMau)} vs. {breakpointText(contrast.popularBreakingMau)}</strong>
+          </div>
         </div>
       </section>
       <section className="preset-section" id="presets" aria-labelledby="preset-heading">
         <div className="section-heading">
           <h2 id="preset-heading">Explore a preset</h2>
-          <Link href="/manual">Skip AI — Build manually <ArrowUpRight size={14} aria-hidden="true" /></Link>
         </div>
         <div className="preset-list">
           {PRESET_IDS.map((id) => {

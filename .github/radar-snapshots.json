@@ -1,0 +1,23 @@
+{
+  "https://ai.google.dev/gemini-api/docs/pricing": "6fe9a5fe4c4520710e24ce84b7745ed4c3025a6873a9a4a96862c0fbd62cafb8",
+  "https://ai.google.dev/gemini-api/docs/rate-limits": "4e0037412ad0b4fadf52e2f9d885eaf9ae25f3d1dc32ac8e7d81ee5b35fa6c6e",
+  "https://clerk.com/pricing": "84defc69d2e42672bac7e8db4b8c8493323e2b1d7992977e2de805e78474e7f6",
+  "https://console.groq.com/docs/rate-limits": "0a7f4cbb615cf542efa586988f90d61d7b5631351c9dac40d0656f6573c8eecc",
+  "https://developers.cloudflare.com/r2/pricing/": "3eb5bca2d6db9d4203d538120722a9a71ffb7c95f055f3bd6d385bdfc8e9e78d",
+  "https://developers.cloudflare.com/workers/platform/limits/": "cf4935f44ff0d05d4b40e37e509304f2c9f047f2c1d34e288f9c5d5be94a5b96",
+  "https://developers.cloudflare.com/workers/platform/pricing/": "c50e71272b72e21508ee3b2ac7542cccd8e0f0aa8a513c710ca2223e1a3cf87f",
+  "https://groq.com/pricing": "c05efd70789968831f905f8d968125368350e2dfc10d9374510a942ed09b2187",
+  "https://neon.com/pricing": "ce54ebb481c9733b3fefb3106bbc636c11e5c5ef7680e5b158a47b14c7f8fbe1",
+  "https://render.com/docs/free": "6e7590a758615d51cf977af987623baab486108188cd6b594f61a0e1e491ddbb",
+  "https://render.com/pricing": "38182613a6a5b5072676f7dc0fd5ac2e0332d8291f4228cd8b03ad970316bde0",
+  "https://supabase.com/pricing": "697dab1115c6c458e8ce21e496f19f808193a9e7f7c7bc616096a286f4732508",
+  "https://upstash.com/pricing": "2aaed59f43dbf2b9d7b4a9963083db2ef77fe90ec20246a87a2e5f0c0da50161",
+  "https://upstash.com/pricing/qstash": "f18be0843729100441378bfa1022647f562905e480118b08f467a8d1082898f1",
+  "https://upstash.com/pricing/redis": "2aaed59f43dbf2b9d7b4a9963083db2ef77fe90ec20246a87a2e5f0c0da50161",
+  "https://vercel.com/docs/plans/hobby": "d9196d23fee6620c2ae6db26d0cb36dbd147c2e5a5fc017b7451662198822c91",
+  "https://vercel.com/docs/plans/pro": "4ec3098a3c8cf33aea88a75a6a60c2d04d558a5b682e7a55cc43a2ab47f4d120",
+  "https://www.better-auth.com/docs/installation": "88e290bede3305dfc8f5e19733f59b289c1567aaab8418478b85f9dfada5199c",
+  "https://www.inngest.com/pricing": "84040f788548b3421206d0f87146b60055c1fe24af930f2a886073c66088c74b",
+  "https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/": "ec54eb565e407c941271e90dec0434a90dcc2a780c94860334acf29aada22fdf",
+  "https://www.mongodb.com/pricing": "2243b5f81b819f332d3a72bb1a154f05ad923ed230f47921b214b20adb4d9cfe"
+}
